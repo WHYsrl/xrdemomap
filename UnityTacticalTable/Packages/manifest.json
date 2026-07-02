@@ -1,0 +1,19 @@
+{
+  "dependencies": {
+    "com.cesium.unity": "1.16.2",
+    "com.unity.polyspatial": "2.4.2",
+    "com.unity.polyspatial.visionos": "2.4.2",
+    "com.unity.polyspatial.xr": "2.4.2",
+    "com.unity.xr.management": "4.5.1",
+    "com.unity.inputsystem": "1.11.2",
+    "com.unity.render-pipelines.universal": "17.0.4",
+    "com.unity.ugui": "2.0.0"
+  },
+  "scopedRegistries": [
+    {
+      "name": "Cesium",
+      "url": "https://unity.pkg.cesium.com",
+      "scopes": ["com.cesium.unity"]
+    }
+  ]
+}

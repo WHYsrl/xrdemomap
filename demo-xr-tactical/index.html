@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>XR Tactical Table — Demo Google 3D Tiles</title>
+<style>
+  :root{
+    --bg:#0a0e14; --panel:rgba(13,20,30,.88); --accent:#37e8a0; --accent2:#3aa8ff;
+    --danger:#ff4d5e; --text:#dce6f2; --dim:#7d8ea3;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);
+    font-family:"Segoe UI",system-ui,-apple-system,sans-serif;color:var(--text);}
+  #app{position:fixed;inset:0;}
+  canvas{display:block;}
+
+  /* ---------- HUD ---------- */
+  #hud{position:fixed;top:16px;left:16px;width:270px;background:var(--panel);
+    border:1px solid rgba(55,232,160,.25);border-radius:12px;padding:16px;
+    backdrop-filter:blur(8px);z-index:10;}
+  #hud h1{font-size:15px;letter-spacing:2px;text-transform:uppercase;color:var(--accent);
+    display:flex;align-items:center;gap:8px;}
+  #hud h1::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--accent);
+    box-shadow:0 0 8px var(--accent);animation:blink 1.6s infinite;}
+  @keyframes blink{50%{opacity:.3}}
+  #hud .sub{font-size:11px;color:var(--dim);margin:4px 0 12px;}
+  #hud label{display:block;font-size:11px;color:var(--dim);text-transform:uppercase;
+    letter-spacing:1px;margin:10px 0 4px;}
+  #hud select{width:100%;padding:7px 8px;background:#101826;color:var(--text);
+    border:1px solid #26374d;border-radius:6px;font-size:13px;}
+  .layer{display:flex;align-items:center;gap:8px;padding:5px 0;font-size:13px;cursor:pointer;}
+  .layer input{accent-color:var(--accent);width:15px;height:15px;cursor:pointer;}
+  #status{margin-top:12px;font-size:11px;color:var(--dim);line-height:1.5;
+    border-top:1px solid #1d2a3a;padding-top:8px;}
+  #status b{color:var(--accent2);font-weight:600;}
+  #keyBtn{margin-top:10px;width:100%;padding:6px;background:transparent;color:var(--dim);
+    border:1px solid #26374d;border-radius:6px;font-size:11px;cursor:pointer;}
+  #keyBtn:hover{color:var(--text);border-color:var(--accent2);}
+
+  /* ---------- attribuzione (obbligatoria per ToS Google) ---------- */
+  #attr{position:fixed;bottom:8px;left:50%;transform:translateX(-50%);z-index:10;
+    font-size:10px;color:#c9d4e0;background:rgba(0,0,0,.55);padding:3px 10px;
+    border-radius:6px;max-width:80vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+
+  /* ---------- modale API key ---------- */
+  #keyModal{position:fixed;inset:0;background:rgba(4,8,14,.92);z-index:100;
+    display:flex;align-items:center;justify-content:center;}
+  #keyModal .box{width:min(480px,92vw);background:var(--panel);border:1px solid rgba(58,168,255,.3);
+    border-radius:14px;padding:28px;}
+  #keyModal h2{font-size:18px;color:var(--accent);margin-bottom:6px;}
+  #keyModal p{font-size:13px;color:var(--dim);line-height:1.6;margin-bottom:14px;}
+  #keyModal a{color:var(--accent2);}
+  #keyModal input{width:100%;padding:10px;background:#101826;color:var(--text);
+    border:1px solid #26374d;border-radius:8px;font-size:14px;margin-bottom:12px;}
+  #keyModal button{width:100%;padding:11px;background:var(--accent);color:#04140c;border:0;
+    border-radius:8px;font-size:14px;font-weight:700;cursor:pointer;letter-spacing:1px;}
+  #err{position:fixed;top:16px;right:16px;max-width:340px;background:rgba(60,10,16,.92);
+    border:1px solid var(--danger);border-radius:10px;padding:12px 16px;font-size:12px;
+    color:#ffd7db;z-index:60;display:none;line-height:1.5;}
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<div id="hud">
+  <h1>XR Tactical Table</h1>
+  <div class="sub">Scenario operativo — Google Photorealistic 3D Tiles</div>
+  <label>Area operativa</label>
+  <select id="citySel">
+    <option value="41.8902,12.4922,900">Roma — Colosseo</option>
+    <option value="45.4641,9.1900,900">Milano — Duomo</option>
+    <option value="41.9022,12.4539,900">Roma — Vaticano</option>
+    <option value="40.7484,-73.9857,1300">New York — Midtown</option>
+    <option value="25.1972,55.2744,1500">Dubai — Downtown</option>
+  </select>
+  <label>Layer tattici</label>
+  <div class="layer"><input type="checkbox" id="lyrAoi" checked><span>🟢 Area di interesse</span></div>
+  <div class="layer"><input type="checkbox" id="lyrUnits" checked><span>🔷 Unità operative</span></div>
+  <div class="layer"><input type="checkbox" id="lyrRoute" checked><span>🟡 Rotta di intervento</span></div>
+  <div class="layer"><input type="checkbox" id="lyrPerim" checked><span>🔴 Perimetro di sicurezza</span></div>
+  <div id="status">Inizializzazione…</div>
+  <button id="keyBtn">Cambia API key</button>
+</div>
+
+<div id="attr">Dati mappa: Google</div>
+<div id="err"></div>
+
+<div id="keyModal">
+  <div class="box">
+    <h2>Google Maps Platform — API Key</h2>
+    <p>La demo scarica i <b>Photorealistic 3D Tiles</b> di Google in tempo reale.
+       Serve una API key con la <b>Map Tiles API</b> abilitata
+       (<a href="https://developers.google.com/maps/documentation/tile/get-api-key" target="_blank">istruzioni</a>).
+       Piano gratuito: 1.000 sessioni/mese. La chiave resta solo in questo browser.</p>
+    <input id="keyInput" type="text" placeholder="AIza..." autocomplete="off">
+    <button id="keyGo">AVVIA SCENARIO</button>
+  </div>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/",
+    "3d-tiles-renderer": "https://cdn.jsdelivr.net/npm/3d-tiles-renderer@0.4.28/build/index.js",
+    "3d-tiles-renderer/plugins": "https://cdn.jsdelivr.net/npm/3d-tiles-renderer@0.4.28/build/index.plugins.js",
+    "pbf": "https://cdn.jsdelivr.net/npm/pbf@4.0.1/+esm",
+    "pmtiles": "https://cdn.jsdelivr.net/npm/pmtiles@4.3.2/+esm",
+    "@mapbox/vector-tile": "https://cdn.jsdelivr.net/npm/@mapbox/vector-tile@2.0.3/+esm"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { VRButton } from 'three/addons/webxr/VRButton.js';
+import { TilesRenderer } from '3d-tiles-renderer';
+import {
+  GoogleCloudAuthPlugin,
+  GLTFExtensionsPlugin,
+  TileCompressionPlugin,
+  TilesFadePlugin,
+  UpdateOnChangePlugin
+} from '3d-tiles-renderer/plugins';
+
+/* ============================================================
+   XR TACTICAL TABLE — demo fieristica
+   Desktop : orbita sulla città fotorealistica a scala reale
+   Visore  : la città diventa un plastico 3D su un tavolo virtuale
+   ============================================================ */
+
+const DEG2RAD = THREE.MathUtils.DEG2RAD;
+const statusEl = document.getElementById('status');
+const errEl = document.getElementById('err');
+const attrEl = document.getElementById('attr');
+
+let scene, camera, renderer, controls, clock;
+let tiles = null;
+let cityAnchor;          // contenitore dei tile: scalato in modalità tavolo
+let tactical;            // gruppo layer tattici
+let table = null;        // tavolo virtuale (solo XR)
+let apiKey = localStorage.getItem('gmp3d_key') || '';
+let elapsed = 0;
+
+/* ---------------- init base ---------------- */
+function init() {
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0a0e14);
+  scene.fog = new THREE.Fog(0x0a0e14, 4000, 14000);
+
+  camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 1, 60000);
+  camera.position.set(0, 900, 1400);
+
+  renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setSize(innerWidth, innerHeight);
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.xr.enabled = true;
+  document.getElementById('app').appendChild(renderer.domElement);
+  document.body.appendChild(VRButton.createButton(renderer));
+
+  controls = new OrbitControls(camera, renderer.domElement);
+  controls.target.set(0, 60, 0);
+  controls.maxDistance = 9000;
+  controls.minDistance = 120;
+  controls.maxPolarAngle = Math.PI * 0.49;
+  controls.enableDamping = true;
+
+  scene.add(new THREE.AmbientLight(0xbcc9dd, 1.4));
+  const sun = new THREE.DirectionalLight(0xffffff, 2.2);
+  sun.position.set(1500, 2500, 1000);
+  scene.add(sun);
+
+  cityAnchor = new THREE.Group();
+  scene.add(cityAnchor);
+
+  tactical = new THREE.Group();
+  cityAnchor.add(tactical);
+  buildTacticalLayers();
+
+  clock = new THREE.Clock();
+  window.addEventListener('resize', () => {
+    camera.aspect = innerWidth / innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(innerWidth, innerHeight);
+  });
+
+  renderer.xr.addEventListener('sessionstart', enterTableMode);
+  renderer.xr.addEventListener('sessionend', exitTableMode);
+
+  renderer.setAnimationLoop(animate);
+}
+
+/* ---------------- Google 3D Tiles ---------------- */
+function loadCity(lat, lon) {
+  if (tiles) {
+    cityAnchor.remove(tiles.group);
+    tiles.dispose();
+    tiles = null;
+  }
+  statusEl.innerHTML = 'Caricamento tile 3D… <b>attendere</b>';
+
+  tiles = new TilesRenderer('https://tile.googleapis.com/v1/3dtiles/root.json');
+  tiles.registerPlugin(new GoogleCloudAuthPlugin({ apiToken: apiKey, autoRefreshToken: true }));
+
+  const draco = new DRACOLoader();
+  draco.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/');
+  tiles.registerPlugin(new GLTFExtensionsPlugin({ dracoLoader: draco }));
+  tiles.registerPlugin(new TileCompressionPlugin());
+  tiles.registerPlugin(new UpdateOnChangePlugin());
+  tiles.registerPlugin(new TilesFadePlugin());
+
+  tiles.setLatLonToYUp(lat * DEG2RAD, lon * DEG2RAD);
+  tiles.setCamera(camera);
+  tiles.setResolutionFromRenderer(camera, renderer);
+  tiles.errorTarget = 8;
+
+  tiles.addEventListener('load-tile-set', () => {
+    statusEl.innerHTML = 'Scenario <b>attivo</b> — trascina per orbitare, rotella per zoom.<br>Con visore: premi <b>ENTER VR</b>.';
+    updateAttributions();
+  });
+  tiles.addEventListener('load-error', (e) => {
+    showError('Errore di caricamento tile. Verifica che la API key sia valida e che la <b>Map Tiles API</b> sia abilitata nel progetto Google Cloud.');
+    console.error(e);
+  });
+
+  cityAnchor.add(tiles.group);
+}
+
+function updateAttributions() {
+  try {
+    const a = tiles.getAttributions ? tiles.getAttributions() : [];
+    const txt = a.map(x => x.value).join(' • ');
+    attrEl.textContent = 'Dati mappa: Google' + (txt ? ' — ' + txt : '');
+  } catch { /* attribuzione base già visibile */ }
+}
+
+/* ---------------- layer tattici ---------------- */
+const layers = {};
+function buildTacticalLayers() {
+
+  /* AREA DI INTERESSE: anello pulsante + fascio verticale */
+  const aoi = new THREE.Group();
+  const ringGeo = new THREE.RingGeometry(210, 260, 96);
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0x37e8a0, transparent: true,
+    opacity: .75, side: THREE.DoubleSide, depthWrite: false });
+  const ring = new THREE.Mesh(ringGeo, ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  aoi.add(ring);
+  const beam = new THREE.Mesh(
+    new THREE.CylinderGeometry(6, 6, 700, 16, 1, true),
+    new THREE.MeshBasicMaterial({ color: 0x37e8a0, transparent: true, opacity: .35, depthWrite: false }));
+  beam.position.y = 350;
+  aoi.add(beam);
+  aoi.userData.anim = (t) => {
+    const s = 1 + Math.sin(t * 2.2) * 0.12;
+    ring.scale.setScalar(s);
+    ringMat.opacity = .5 + Math.sin(t * 2.2) * .25;
+  };
+  tactical.add(aoi); layers.aoi = aoi;
+
+  /* UNITÀ OPERATIVE: coni blu (amiche) e rossi (ostili) con alone */
+  const units = new THREE.Group();
+  const defs = [
+    { p: [ 420, 0, -260], c: 0x3aa8ff }, { p: [-380, 0, -420], c: 0x3aa8ff },
+    { p: [ 250, 0,  480], c: 0x3aa8ff }, { p: [-520, 0,  180], c: 0xff4d5e },
+    { p: [ 640, 0,  340], c: 0xff4d5e },
+  ];
+  for (const d of defs) {
+    const g = new THREE.Group();
+    const cone = new THREE.Mesh(
+      new THREE.ConeGeometry(26, 70, 24),
+      new THREE.MeshBasicMaterial({ color: d.c }));
+    cone.rotation.x = Math.PI; cone.position.y = 90;
+    g.add(cone);
+    const halo = new THREE.Mesh(
+      new THREE.RingGeometry(34, 46, 48),
+      new THREE.MeshBasicMaterial({ color: d.c, transparent: true, opacity: .6,
+        side: THREE.DoubleSide, depthWrite: false }));
+    halo.rotation.x = -Math.PI / 2; halo.position.y = 6;
+    g.add(halo);
+    g.position.set(...d.p);
+    g.userData.halo = halo;
+    units.add(g);
+  }
+  units.userData.anim = (t) => {
+    units.children.forEach((u, i) => {
+      u.children[0].position.y = 90 + Math.sin(t * 3 + i) * 12;
+      const s = 1 + ((t * .8 + i * .2) % 1) * .9;
+      u.userData.halo.scale.setScalar(s);
+      u.userData.halo.material.opacity = .7 * (1 - ((t * .8 + i * .2) % 1));
+    });
+  };
+  tactical.add(units); layers.units = units;
+
+  /* ROTTA DI INTERVENTO: linea animata */
+  const routePts = [
+    new THREE.Vector3(-900, 40, 700), new THREE.Vector3(-400, 40, 350),
+    new THREE.Vector3(-100, 40, 120), new THREE.Vector3(0, 40, 0),
+  ];
+  const curve = new THREE.CatmullRomCurve3(routePts);
+  const routeGeo = new THREE.TubeGeometry(curve, 64, 8, 8, false);
+  const routeMat = new THREE.MeshBasicMaterial({ color: 0xffd23a, transparent: true, opacity: .9 });
+  const route = new THREE.Mesh(routeGeo, routeMat);
+  // marker che percorre la rotta
+  const mover = new THREE.Mesh(new THREE.SphereGeometry(20, 16, 16),
+    new THREE.MeshBasicMaterial({ color: 0xffd23a }));
+  const routeGrp = new THREE.Group();
+  routeGrp.add(route, mover);
+  routeGrp.userData.anim = (t) => {
+    const u = (t * .12) % 1;
+    mover.position.copy(curve.getPointAt(u));
+    routeMat.opacity = .55 + Math.sin(t * 4) * .3;
+  };
+  tactical.add(routeGrp); layers.route = routeGrp;
+
+  /* PERIMETRO DI SICUREZZA: cerchio rosso tratteggiato */
+  const seg = 128, perimPts = [];
+  for (let i = 0; i <= seg; i++) {
+    const a = i / seg * Math.PI * 2;
+    perimPts.push(new THREE.Vector3(Math.cos(a) * 800, 30, Math.sin(a) * 800));
+  }
+  const perimGeo = new THREE.BufferGeometry().setFromPoints(perimPts);
+  const perimMat = new THREE.LineDashedMaterial({ color: 0xff4d5e, dashSize: 60,
+    gapSize: 35, transparent: true, opacity: .9 });
+  const perim = new THREE.Line(perimGeo, perimMat);
+  perim.computeLineDistances();
+  const perimGrp = new THREE.Group();
+  perimGrp.add(perim);
+  perimGrp.userData.anim = (t) => { perim.rotation.y = t * .05; };
+  tactical.add(perimGrp); layers.perim = perimGrp;
+}
+
+/* ---------------- modalità tavolo (XR) ---------------- */
+const TABLE_SCALE = 1 / 1400;   // ~2 km di città su ~1,4 m di tavolo
+function enterTableMode() {
+  cityAnchor.scale.setScalar(TABLE_SCALE);
+  cityAnchor.position.set(0, 0.78, -1.1);   // altezza tavolo, davanti all'utente
+  if (!table) {
+    table = new THREE.Group();
+    const top = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.95, 0.95, 0.05, 64),
+      new THREE.MeshStandardMaterial({ color: 0x121a26, roughness: .4, metalness: .5 }));
+    top.position.y = 0.755;
+    const edge = new THREE.Mesh(
+      new THREE.TorusGeometry(0.95, 0.012, 12, 96),
+      new THREE.MeshBasicMaterial({ color: 0x37e8a0 }));
+    edge.rotation.x = Math.PI / 2; edge.position.y = 0.78;
+    const leg = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.09, 0.16, 0.75, 24),
+      new THREE.MeshStandardMaterial({ color: 0x0c1119, roughness: .6 }));
+    leg.position.y = 0.375;
+    table.add(top, edge, leg);
+    table.position.z = -1.1;
+    scene.add(table);
+  }
+  table.visible = true;
+  if (tiles) tiles.errorTarget = 24;   // meno dettaglio: scala plastico + perf visore
+}
+function exitTableMode() {
+  cityAnchor.scale.setScalar(1);
+  cityAnchor.position.set(0, 0, 0);
+  if (table) table.visible = false;
+  if (tiles) tiles.errorTarget = 8;
+}
+
+/* ---------------- loop ---------------- */
+function animate() {
+  const dt = clock.getDelta();
+  elapsed += dt;
+  if (!renderer.xr.isPresenting) controls.update();
+
+  for (const k in layers) {
+    const g = layers[k];
+    if (g.visible && g.userData.anim) g.userData.anim(elapsed);
+    // anima anche i gruppi annidati (unità)
+    g.children.forEach(c => { if (c.userData.anim) c.userData.anim(elapsed); });
+  }
+
+  if (tiles) {
+    camera.updateMatrixWorld();
+    tiles.update();
+  }
+  renderer.render(scene, camera);
+}
+
+/* ---------------- UI ---------------- */
+function showError(html) {
+  errEl.innerHTML = html;
+  errEl.style.display = 'block';
+  setTimeout(() => errEl.style.display = 'none', 9000);
+}
+
+document.getElementById('citySel').addEventListener('change', (e) => {
+  const [lat, lon, dist] = e.target.value.split(',').map(Number);
+  camera.position.set(0, dist, dist * 1.4);
+  controls.target.set(0, 60, 0);
+  loadCity(lat, lon);
+});
+
+const boxes = { lyrAoi: 'aoi', lyrUnits: 'units', lyrRoute: 'route', lyrPerim: 'perim' };
+for (const id in boxes) {
+  document.getElementById(id).addEventListener('change', (e) => {
+    layers[boxes[id]].visible = e.target.checked;
+  });
+}
+
+const modal = document.getElementById('keyModal');
+const keyInput = document.getElementById('keyInput');
+document.getElementById('keyGo').addEventListener('click', start);
+keyInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') start(); });
+document.getElementById('keyBtn').addEventListener('click', () => {
+  keyInput.value = apiKey;
+  modal.style.display = 'flex';
+});
+
+function start() {
+  const v = keyInput.value.trim();
+  if (!v) { keyInput.focus(); return; }
+  apiKey = v;
+  localStorage.setItem('gmp3d_key', apiKey);
+  modal.style.display = 'none';
+  const [lat, lon] = document.getElementById('citySel').value.split(',').map(Number);
+  loadCity(lat, lon);
+}
+
+init();
+if (apiKey) {
+  keyInput.value = apiKey;
+  modal.style.display = 'none';
+  loadCity(41.8902, 12.4922);
+} else {
+  statusEl.textContent = 'Inserisci la API key per avviare.';
+}
+</script>
+</body>
+</html>

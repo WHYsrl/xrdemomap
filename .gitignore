@@ -1,0 +1,26 @@
+# macOS
+.DS_Store
+
+# Xcode / Swift
+xcuserdata/
+*.xcuserstate
+DerivedData/
+build/
+*.moved-aside
+
+# Unity (nel progetto completo — lo scaffold contiene solo Assets/Scripts e Packages)
+UnityTacticalTable/Library/
+UnityTacticalTable/Temp/
+UnityTacticalTable/Obj/
+UnityTacticalTable/Logs/
+UnityTacticalTable/UserSettings/
+UnityTacticalTable/Build/
+UnityTacticalTable/*.csproj
+UnityTacticalTable/*.sln
+
+# Node
+node_modules/
+
+# Chiavi API — mai committare
+*.key
+secrets.*
